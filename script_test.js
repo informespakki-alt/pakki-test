@@ -328,9 +328,11 @@ function _applyAgencyBranding() {
     }
     if (color2) document.documentElement.style.setProperty('--secondary', color2);
 
-    // Tab Agencias solo para Pakki master
-    const menuAgencias = document.getElementById('menu-agencias');
+    // Tabs solo para Pakki master
+    const menuAgencias  = document.getElementById('menu-agencias');
+    const menuInformes  = document.getElementById('menu-informes');
     if (menuAgencias) menuAgencias.style.display = isPakki ? '' : 'none';
+    if (menuInformes) menuInformes.style.display  = isPakki ? '' : 'none';
 }
 
 // Datos por defecto para modo local (sin Supabase)
@@ -672,6 +674,11 @@ const app = {
             } else if (tabId === 'tab-tarifas') {
                 headerTitle.textContent = "Tarifas por Tipo de Usuario";
                 headerSub.textContent = "Configura las tarifas aplicadas a cada tipo de cliente. Los cambios aplican en futuros cálculos.";
+            } else if (tabId === 'tab-informes') {
+                headerTitle.textContent = "Informes";
+                headerSub.textContent = "Resumen dinámico de operaciones por agencia y casillero.";
+                await this._initInformes();
+                return;
             } else if (tabId === 'tab-agencias') {
                 headerTitle.textContent = "Panel Master · Agencias";
                 headerSub.textContent = "Gestiona las agencias white-label de la plataforma Pakki.";
@@ -4642,6 +4649,159 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+// ══════════════════════════════════════════════════════════════
+// MÓDULO INFORMES
+// ══════════════════════════════════════════════════════════════
+Object.assign(app, {
+    _infData: null,
+
+    async _initInformes() {
+        // Poblar selector de agencias
+        const sel = document.getElementById('inf-agencia');
+        if (!sel) return;
+        const agencies = this._agencies && this._agencies.length
+            ? this._agencies
+            : (useSupabase ? (await supabaseClient.from('agencies').select('id,name,slug').order('name')).data || [] : []);
+        this._agencies = agencies;
+        sel.innerHTML = '<option value="all">Todas las agencias</option>' +
+            agencies.filter(a => a.slug !== 'pakki').map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+
+        // Fechas por defecto: primer día del mes actual → hoy
+        const now = new Date();
+        const y = now.getFullYear(), m = String(now.getMonth()+1).padStart(2,'0');
+        document.getElementById('inf-fecha-desde').value = `${y}-${m}-01`;
+        document.getElementById('inf-fecha-hasta').value = now.toISOString().slice(0,10);
+
+        await this.renderInformes();
+    },
+
+    async renderInformes() {
+        const desde   = document.getElementById('inf-fecha-desde').value;
+        const hasta   = document.getElementById('inf-fecha-hasta').value;
+        const agencia = document.getElementById('inf-agencia').value;
+        const estado  = document.getElementById('inf-estado').value;
+        const grupo   = document.getElementById('inf-grupo').value;
+
+        const tbody = document.getElementById('inf-tbody');
+        const thead = document.getElementById('inf-thead');
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando…</td></tr>`;
+
+        let packages = [];
+        if (useSupabase) {
+            let q = supabaseClient.from('packages').select('*');
+            if (desde) q = q.gte('dateReceived', desde);
+            if (hasta) q = q.lte('dateReceived', hasta);
+            if (agencia !== 'all') q = q.eq('agencyId', agencia);
+            if (estado !== 'all') q = q.eq('status', estado);
+            const { data } = await q;
+            packages = data || [];
+        } else {
+            packages = state.packages || [];
+        }
+
+        this._infData = packages;
+        const agencies = this._agencies || [];
+        const trm = _liveTRM || 3800;
+
+        // Agrupar
+        const groups = {};
+        packages.forEach(pkg => {
+            const key = grupo === 'agency'
+                ? (pkg.agencyId || 'pakki')
+                : (pkg.lockerCode || '—');
+            if (!groups[key]) groups[key] = { paquetes: 0, lbs: 0, valorUSD: 0 };
+            groups[key].paquetes++;
+            groups[key].lbs     += parseFloat(pkg.weightLbs || 0);
+            groups[key].valorUSD+= parseFloat(pkg.invoiceValue || 0);
+        });
+
+        // Totales globales
+        const totalPkgs = packages.length;
+        const totalLbs  = packages.reduce((s,p) => s + parseFloat(p.weightLbs||0), 0);
+        const totalUSD  = packages.reduce((s,p) => s + parseFloat(p.invoiceValue||0), 0);
+
+        // Cards resumen
+        const fmt = n => n.toLocaleString('es-CO', {minimumFractionDigits:2, maximumFractionDigits:2});
+        document.getElementById('inf-summary-cards').innerHTML = [
+            { label: 'Total paquetes', value: totalPkgs, icon: '📦', color: '#6366f1' },
+            { label: 'Total libras',   value: fmt(totalLbs) + ' lbs', icon: '⚖️', color: '#f97316' },
+            { label: 'Valor USD',      value: '$' + fmt(totalUSD), icon: '💵', color: '#10b981' },
+            { label: 'Valor COP',      value: '$' + Math.round(totalUSD * trm).toLocaleString('es-CO'), icon: '💰', color: '#8b5cf6' },
+        ].map(c => `
+            <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1rem 1.25rem;">
+                <div style="font-size:1.5rem;margin-bottom:0.4rem;">${c.icon}</div>
+                <div style="font-size:0.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">${c.label}</div>
+                <div style="font-size:1.3rem;font-weight:800;color:${c.color};margin-top:0.2rem;">${c.value}</div>
+            </div>`).join('');
+
+        if (!Object.keys(groups).length) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">Sin datos para los filtros seleccionados</td></tr>`;
+            thead.innerHTML = '';
+            return;
+        }
+
+        // Header
+        const col1 = grupo === 'agency' ? 'Agencia' : 'Casillero';
+        thead.innerHTML = `<tr>
+            <th>${col1}</th>
+            <th style="text-align:right;">Paquetes</th>
+            <th style="text-align:right;">Libras</th>
+            <th style="text-align:right;">Valor USD</th>
+            <th style="text-align:right;">Valor COP</th>
+            <th style="text-align:right;">Prom. USD/lb</th>
+        </tr>`;
+
+        // Filas ordenadas por cantidad de paquetes desc
+        const rows = Object.entries(groups).sort((a,b) => b[1].paquetes - a[1].paquetes);
+        tbody.innerHTML = rows.map(([key, g]) => {
+            const label = grupo === 'agency'
+                ? (agencies.find(a => a.id === key)?.name || (key === 'pakki' ? 'Pakki (directo)' : key))
+                : key;
+            const cop = Math.round(g.valorUSD * trm);
+            const promLb = g.lbs > 0 ? (g.valorUSD / g.lbs) : 0;
+            const color = grupo === 'agency'
+                ? (agencies.find(a => a.id === key)?.primaryColor || 'var(--primary)')
+                : 'var(--primary)';
+            return `<tr>
+                <td><span style="font-weight:700;color:${color};">${label}</span></td>
+                <td style="text-align:right;font-weight:700;">${g.paquetes}</td>
+                <td style="text-align:right;">${g.lbs.toFixed(2)}</td>
+                <td style="text-align:right;">$${fmt(g.valorUSD)}</td>
+                <td style="text-align:right;">$${cop.toLocaleString('es-CO')}</td>
+                <td style="text-align:right;">${promLb > 0 ? '$'+fmt(promLb) : '—'}</td>
+            </tr>`;
+        }).join('') + `<tr style="background:var(--bg-app);font-weight:800;border-top:2px solid var(--border-color);">
+            <td>TOTAL</td>
+            <td style="text-align:right;">${totalPkgs}</td>
+            <td style="text-align:right;">${totalLbs.toFixed(2)}</td>
+            <td style="text-align:right;">$${fmt(totalUSD)}</td>
+            <td style="text-align:right;">$${Math.round(totalUSD*trm).toLocaleString('es-CO')}</td>
+            <td style="text-align:right;">${totalLbs > 0 ? '$'+fmt(totalUSD/totalLbs) : '—'}</td>
+        </tr>`;
+    },
+
+    exportInformesCSV() {
+        const grupo = document.getElementById('inf-grupo')?.value || 'agency';
+        const col1  = grupo === 'agency' ? 'Agencia' : 'Casillero';
+        const thead = document.getElementById('inf-thead');
+        const tbody = document.getElementById('inf-tbody');
+        if (!thead || !tbody) return;
+
+        const headers = Array.from(thead.querySelectorAll('th')).map(th => th.textContent.trim());
+        const dataRows = Array.from(tbody.querySelectorAll('tr')).map(tr =>
+            Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim())
+        ).filter(r => r.length);
+
+        const csv = [headers, ...dataRows].map(r => r.map(c => `"${c}"`).join(',')).join('\n');
+        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href = url; a.download = `informe_${new Date().toISOString().slice(0,10)}.csv`;
+        a.click(); URL.revokeObjectURL(url);
+    }
+});
+
+// ══════════════════════════════════════════════════════════════
 // Populate data-label for icon tooltips (sidebar icon-only mode on small phones)
 document.querySelectorAll('.menu-item a').forEach(link => {
     const span = link.querySelector('span');

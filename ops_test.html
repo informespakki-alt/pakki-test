@@ -133,6 +133,12 @@
                         <span>Tarifas</span>
                     </a>
                 </li>
+                <li id="menu-informes" class="menu-item" data-tab="tab-informes" style="display:none;">
+                    <a>
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+                        <span>Informes</span>
+                    </a>
+                </li>
                 <li id="menu-agencias" class="menu-item" data-tab="tab-agencias" style="display:none; margin-top:0.5rem; border-top:1px solid rgba(255,255,255,0.05); padding-top:0.5rem;">
                     <a>
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -1076,6 +1082,70 @@
                             <p style="color:var(--text-muted); text-align:center; padding:2rem;">Selecciona un tipo de usuario para ver sus tarifas.</p>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- ══ TAB INFORMES (solo master Pakki) ════════════════════════════════ -->
+            <section id="tab-informes" class="tab-content">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+                    <div>
+                        <h1 style="font-size:1.6rem;font-weight:800;margin:0;">Informes</h1>
+                        <p style="color:var(--text-muted);margin:0.25rem 0 0;font-size:0.9rem;">Resumen dinámico por agencia y casillero</p>
+                    </div>
+                    <button onclick="app.exportInformesCSV()" class="btn btn-secondary" style="display:flex;align-items:center;gap:0.5rem;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:16px;height:16px;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                        Exportar CSV
+                    </button>
+                </div>
+
+                <!-- Filtros -->
+                <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:1.5rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;">
+                    <div>
+                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Desde</label>
+                        <input type="date" id="inf-fecha-desde" class="form-input" style="width:150px;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Hasta</label>
+                        <input type="date" id="inf-fecha-hasta" class="form-input" style="width:150px;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Agencia</label>
+                        <select id="inf-agencia" class="form-input" style="width:180px;">
+                            <option value="all">Todas las agencias</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Estado paquete</label>
+                        <select id="inf-estado" class="form-input" style="width:160px;">
+                            <option value="all">Todos</option>
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="En Bodega Miami">En Bodega Miami</option>
+                            <option value="En Tránsito">En Tránsito</option>
+                            <option value="En Bodega Bogotá">En Bodega Bogotá</option>
+                            <option value="Entregado">Entregado</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Agrupar por</label>
+                        <select id="inf-grupo" class="form-input" style="width:150px;" onchange="app.renderInformes()">
+                            <option value="agency">Agencia</option>
+                            <option value="locker">Casillero</option>
+                        </select>
+                    </div>
+                    <button onclick="app.renderInformes()" class="btn btn-primary">Generar informe</button>
+                </div>
+
+                <!-- Tarjetas resumen -->
+                <div id="inf-summary-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1.5rem;"></div>
+
+                <!-- Tabla -->
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead id="inf-thead"></thead>
+                        <tbody id="inf-tbody">
+                            <tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Selecciona filtros y haz clic en "Generar informe"</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </section>
 
@@ -3622,6 +3692,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-    <script src="script_test.js?v=1.0.5"></script>
+    <script src="script_test.js?v=1.0.6"></script>
 </body>
 </html>
