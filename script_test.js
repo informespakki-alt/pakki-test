@@ -4600,8 +4600,36 @@ async function checkAdminAuth() {
     }
 }
 
+function _applyLoginGateBranding() {
+    const ag = state.agency;
+    if (!ag) return;
+    const isPakki = ag.slug === 'pakki';
+    const color  = ag.primaryColor  || '#6366f1';
+    const color2 = ag.secondaryColor || color;
+
+    const btn = document.getElementById('login-gate-btn');
+    if (btn) btn.style.background = color;
+
+    if (!isPakki) {
+        const subtitle = document.getElementById('login-gate-subtitle');
+        if (subtitle) subtitle.textContent = `Panel Admin · ${ag.name}`;
+
+        const logoEl = document.getElementById('login-gate-logo');
+        if (logoEl) {
+            if (ag.logoUrl) {
+                logoEl.innerHTML = `<img src="${ag.logoUrl}" alt="${ag.name}" style="max-height:70px;max-width:180px;object-fit:contain;border-radius:10px;padding:0.5rem;background:${color};display:block;margin:0 auto;">`;
+            } else {
+                logoEl.innerHTML = `<div style="width:64px;height:64px;border-radius:16px;background:${color};display:flex;align-items:center;justify-content:center;font-size:1.8rem;font-weight:900;color:#fff;margin:0 auto;">${(ag.name||'A')[0].toUpperCase()}</div>`;
+            }
+        }
+    }
+}
+
 // Start application
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await loadAgency();
+    _applyLoginGateBranding();
+
     if (sessionStorage.getItem('pakki_admin_auth') === '1') {
         document.getElementById('admin-login-gate').style.display = 'none';
         app.init();
