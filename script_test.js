@@ -4605,12 +4605,15 @@ function _applyLoginGateBranding() {
     if (!ag) return;
     const isPakki = ag.slug === 'pakki';
     const color  = ag.primaryColor  || '#6366f1';
-    const color2 = ag.secondaryColor || color;
 
     const btn = document.getElementById('login-gate-btn');
     if (btn) btn.style.background = color;
 
     if (!isPakki) {
+        // Fondo neutro oscuro sin imagen de Pakki
+        const gate = document.getElementById('admin-login-gate');
+        if (gate) gate.style.background = `linear-gradient(135deg, #0f172a 0%, #1e293b 100%)`;
+
         const subtitle = document.getElementById('login-gate-subtitle');
         if (subtitle) subtitle.textContent = `Panel Admin · ${ag.name}`;
 
