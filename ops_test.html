@@ -3748,9 +3748,24 @@
         </div>
     </div>
 
+    <!-- Modal URLs de acceso -->
+    <div class="modal-overlay" id="modal-urls" onclick="if(event.target===this) app.closeModal('modal-urls')">
+        <div class="modal-box" style="max-width:520px;">
+            <div class="modal-header">
+                <h3 id="modal-urls-title" style="color:var(--primary);">🔗 URLs de Acceso</h3>
+                <button class="modal-close" onclick="app.closeModal('modal-urls')">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-urls-body" style="display:flex;flex-direction:column;gap:1rem;">
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="app.closeModal('modal-urls')">Listo</button>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-    <script src="script_test.js?v=1.1.0"></script>
+    <script src="script_test.js?v=1.1.1"></script>
 </body>
 </html>

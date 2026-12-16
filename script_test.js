@@ -237,6 +237,17 @@ if (SUPABASE_URL !== "PON_AQUI_TU_SUPABASE_URL" && SUPABASE_KEY !== "PON_AQUI_TU
     supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 }
 
+// ── Genera las URLs de acceso para una agencia (admin + portal cliente) ──
+function agencyAccessUrls(slug) {
+    const origin = window.location.origin;
+    const file   = window.location.pathname.split('/').pop() || 'ops_test.html';
+    const clientFile = file.replace(/^ops/, 'index');
+    return {
+        adminUrl:  `${origin}/${file}?agency=${slug}`,
+        clientUrl: `${origin}/${clientFile}?agency=${slug}`,
+    };
+}
+
 // ── Multi-tenant: detectar agencia y cargar config ───────────────
 function detectAgencySlug() {
     const params = new URLSearchParams(window.location.search);
@@ -2768,8 +2779,15 @@ const app = {
         this.showAlert(`Cliente registrado con éxito. Casillero asignado: <strong>${lockerCode}</strong>`, 'success');
         if (newUser.email) { const _ep = (state.providers || []).find(p => (p.alias||'').toLowerCase().includes('express')); sendEmail({ tipo: 'bienvenida', email: newUser.email, nombre: newUser.name, lockerCode: newUser.lockerCode, address: (_ep && _ep.direccion) ? _ep.direccion : '8524 NW 61st ST, Suite 105 · Miami, FL 33195' }); }
         document.getElementById('form-register-user').reset();
-        
-        // Redirect to active list to see it
+
+        // Mostrar URLs de acceso del casillero
+        const ag = state.agency || {};
+        const { clientUrl } = agencyAccessUrls(ag.slug || detectAgencySlug());
+        this._showUrlsModal(`📦 Acceso del cliente — ${name}`, [
+            { label: 'Código de Casillero Asignado', url: lockerCode },
+            { label: 'URL del Portal (enviar al cliente)', url: clientUrl },
+        ]);
+
         this.switchTab('tab-casillero-list');
     },
 
@@ -4420,6 +4438,20 @@ ${content}
         this.openModal('modal-agency-form');
     },
 
+    _showUrlsModal: function(title, items) {
+        document.getElementById('modal-urls-title').textContent = title;
+        document.getElementById('modal-urls-body').innerHTML = items.map(it => `
+            <div style="background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius-md);padding:0.9rem 1rem;">
+                <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:0.4rem;">${it.label}</div>
+                <div style="display:flex;align-items:center;gap:0.5rem;">
+                    <code style="flex:1;font-size:0.78rem;word-break:break-all;color:var(--primary);background:transparent;">${it.url}</code>
+                    <button onclick="navigator.clipboard.writeText('${it.url}').then(()=>{this.textContent='¡Copiado!';setTimeout(()=>this.textContent='Copiar',1800)})"
+                        style="flex-shrink:0;padding:4px 10px;border-radius:6px;border:1px solid var(--primary);background:transparent;color:var(--primary);font-size:0.75rem;cursor:pointer;font-weight:600;">Copiar</button>
+                </div>
+            </div>`).join('');
+        this.openModal('modal-urls');
+    },
+
     saveAgency: async function() {
         const id = document.getElementById('agency-form-id').value;
         const name = document.getElementById('agency-form-name').value.trim();
@@ -4469,9 +4501,11 @@ ${content}
         const billingCity   = document.getElementById('agency-form-billing-city').value.trim() || null;
         const billingCountry= document.getElementById('agency-form-billing-country').value.trim() || null;
 
+        const { adminUrl, clientUrl } = agencyAccessUrls(slug);
         const payload = { name, slug, primaryColor, secondaryColor, domain, isActive, partnerType, status, logoUrl,
             contactName, contactEmail, contactAddress, contactCity, contactCountry,
             billingRazonSocial, billingNit, billingEmail, billingAddress, billingCity, billingCountry,
+            adminUrl, clientUrl,
             settings: newSettings };
 
         let error;
@@ -4486,6 +4520,10 @@ ${content}
         this.closeModal('modal-agency-form');
         this.showAlert(`Agencia <strong>${name}</strong> ${id ? 'actualizada' : 'creada'} correctamente.`, 'success');
         await this.renderAgencias();
+        this._showUrlsModal(`🔗 URLs de acceso — ${name}`, [
+            { label: 'Panel Admin de la Agencia', url: adminUrl },
+            { label: 'Portal de Clientes (Casillero)', url: clientUrl },
+        ]);
     },
 
     _paymentBadge: function(status) {
