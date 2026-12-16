@@ -1087,35 +1087,38 @@
 
             <!-- ══ TAB INFORMES (solo master Pakki) ════════════════════════════════ -->
             <section id="tab-informes" class="tab-content">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
-                    <div>
-                        <h1 style="font-size:1.6rem;font-weight:800;margin:0;">Informes</h1>
-                        <p style="color:var(--text-muted);margin:0.25rem 0 0;font-size:0.9rem;">Resumen dinámico por agencia y casillero</p>
-                    </div>
-                    <button onclick="app.exportInformesCSV()" class="btn btn-secondary" style="display:flex;align-items:center;gap:0.5rem;">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:16px;height:16px;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
-                        Exportar CSV
-                    </button>
+
+                <!-- Shortcuts de fecha -->
+                <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:1rem;">
+                    <span style="font-size:0.78rem;color:var(--text-muted);align-self:center;margin-right:0.25rem;">Período:</span>
+                    <button class="inf-shortcut btn btn-secondary" data-range="today"   style="font-size:0.76rem;padding:0.3rem 0.7rem;">Hoy</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="yesterday" style="font-size:0.76rem;padding:0.3rem 0.7rem;">Ayer</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="week"    style="font-size:0.76rem;padding:0.3rem 0.7rem;">Esta semana</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="7d"      style="font-size:0.76rem;padding:0.3rem 0.7rem;">Últimos 7 días</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="15d"     style="font-size:0.76rem;padding:0.3rem 0.7rem;">Últimos 15 días</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="30d"     style="font-size:0.76rem;padding:0.3rem 0.7rem;">Últimos 30 días</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="month"   style="font-size:0.76rem;padding:0.3rem 0.7rem;">Este mes</button>
+                    <button class="inf-shortcut btn btn-secondary" data-range="lastmonth" style="font-size:0.76rem;padding:0.3rem 0.7rem;">Mes anterior</button>
                 </div>
 
                 <!-- Filtros -->
-                <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:1.5rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;">
+                <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1rem 1.25rem;margin-bottom:1.25rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;">
                     <div>
-                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Desde</label>
-                        <input type="date" id="inf-fecha-desde" class="form-input" style="width:150px;">
+                        <label style="font-size:0.72rem;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Desde</label>
+                        <input type="date" id="inf-fecha-desde" class="form-input" style="width:148px;">
                     </div>
                     <div>
-                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Hasta</label>
-                        <input type="date" id="inf-fecha-hasta" class="form-input" style="width:150px;">
+                        <label style="font-size:0.72rem;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Hasta</label>
+                        <input type="date" id="inf-fecha-hasta" class="form-input" style="width:148px;">
                     </div>
                     <div>
-                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Agencia</label>
+                        <label style="font-size:0.72rem;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Agencia</label>
                         <select id="inf-agencia" class="form-input" style="width:180px;">
                             <option value="all">Todas las agencias</option>
                         </select>
                     </div>
                     <div>
-                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Estado paquete</label>
+                        <label style="font-size:0.72rem;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Estado</label>
                         <select id="inf-estado" class="form-input" style="width:160px;">
                             <option value="all">Todos</option>
                             <option value="Pendiente">Pendiente</option>
@@ -1125,28 +1128,84 @@
                             <option value="Entregado">Entregado</option>
                         </select>
                     </div>
-                    <div>
-                        <label style="font-size:0.78rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:0.3rem;">Agrupar por</label>
-                        <select id="inf-grupo" class="form-input" style="width:150px;" onchange="app.renderInformes()">
-                            <option value="agency">Agencia</option>
-                            <option value="locker">Casillero</option>
-                        </select>
+                    <button onclick="app.renderInformes()" class="btn btn-primary">Aplicar rango</button>
+                </div>
+
+                <!-- 4 stat cards -->
+                <div id="inf-summary-cards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1rem;"></div>
+
+                <!-- Cards por agencia (como el porTipo del ref) -->
+                <div id="inf-agency-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:1.25rem;"></div>
+
+                <!-- 2 gráficos: barras estado + donut agencia -->
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.25rem;">
+                    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;">
+                        <p style="font-size:0.82rem;font-weight:700;margin:0 0 1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Paquetes por estado</p>
+                        <div id="inf-chart-estado"></div>
                     </div>
-                    <button onclick="app.renderInformes()" class="btn btn-primary">Generar informe</button>
+                    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;">
+                        <p style="font-size:0.82rem;font-weight:700;margin:0 0 1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Distribución por agencia</p>
+                        <div id="inf-chart-agencia" style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;"></div>
+                    </div>
                 </div>
 
-                <!-- Tarjetas resumen -->
-                <div id="inf-summary-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1.5rem;"></div>
-
-                <!-- Tabla -->
-                <div class="table-container">
-                    <table class="data-table">
-                        <thead id="inf-thead"></thead>
-                        <tbody id="inf-tbody">
-                            <tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted);">Selecciona filtros y haz clic en "Generar informe"</td></tr>
-                        </tbody>
-                    </table>
+                <!-- 2 gráficos: volumen casillero + volumen tipo usuario -->
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.25rem;">
+                    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;">
+                        <p style="font-size:0.82rem;font-weight:700;margin:0 0 1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Volumen por casillero (top 10)</p>
+                        <div id="inf-chart-casillero"></div>
+                    </div>
+                    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;">
+                        <p style="font-size:0.82rem;font-weight:700;margin:0 0 1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Valor USD por agencia</p>
+                        <div id="inf-chart-valor"></div>
+                    </div>
                 </div>
+
+                <!-- Selector de columnas -->
+                <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:1.25rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+                        <div>
+                            <p style="font-size:0.85rem;font-weight:700;margin:0;">Columnas del informe</p>
+                            <p style="font-size:0.75rem;color:var(--text-muted);margin:0.15rem 0 0;">Marca las columnas que quieres ver. Arrastra (⠿) para reordenar.</p>
+                        </div>
+                        <div style="display:flex;gap:0.5rem;">
+                            <button onclick="app._infSelectAll(true)"  class="btn btn-secondary" style="font-size:0.75rem;padding:0.3rem 0.7rem;">Seleccionar todas</button>
+                            <button onclick="app._infSelectAll(false)" class="btn btn-secondary" style="font-size:0.75rem;padding:0.3rem 0.7rem;">Deseleccionar todas</button>
+                        </div>
+                    </div>
+                    <div id="inf-col-selector" style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.4rem;"></div>
+                </div>
+
+                <!-- Tabla detalle -->
+                <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);overflow:hidden;">
+                    <div style="padding:0.75rem 1.25rem;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+                        <span id="inf-detail-count" style="font-size:0.85rem;font-weight:600;color:var(--text-muted);">Detalle</span>
+                        <div style="display:flex;align-items:center;gap:0.75rem;">
+                            <label style="font-size:0.78rem;color:var(--text-muted);">Líneas por página:
+                                <select id="inf-page-size" class="form-input" style="width:70px;margin-left:0.4rem;" onchange="app._infRenderTable()">
+                                    <option value="25">25</option>
+                                    <option value="50" selected>50</option>
+                                    <option value="100">100</option>
+                                    <option value="999999">Todas</option>
+                                </select>
+                            </label>
+                            <button onclick="app.exportInformesCSV()" class="btn btn-primary" style="font-size:0.8rem;padding:0.4rem 0.9rem;display:flex;align-items:center;gap:0.4rem;">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:14px;height:14px;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                                Exportar CSV
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-container" style="margin:0;border:none;border-radius:0;">
+                        <table class="data-table" style="border-radius:0;">
+                            <thead id="inf-thead"></thead>
+                            <tbody id="inf-tbody">
+                                <tr><td colspan="8" style="text-align:center;padding:2.5rem;color:var(--text-muted);">Selecciona un período y haz clic en "Aplicar rango"</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="inf-pagination" style="padding:0.75rem 1.25rem;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:0.5rem;flex-wrap:wrap;"></div>
+                </div>
+
             </section>
 
             <!-- ══ TAB AGENCIAS (solo master Pakki) ══════════════════════════════ -->
@@ -3692,6 +3751,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-    <script src="script_test.js?v=1.0.6"></script>
+    <script src="script_test.js?v=1.1.0"></script>
 </body>
 </html>

@@ -4652,21 +4652,61 @@ document.addEventListener('DOMContentLoaded', async () => {
 // ══════════════════════════════════════════════════════════════
 // MÓDULO INFORMES
 // ══════════════════════════════════════════════════════════════
+const INF_COLUMNS = [
+    { key:'tracking',     label:'Guía/Tracking',   def:true  },
+    { key:'lockerCode',   label:'Casillero',        def:true  },
+    { key:'agencyName',   label:'Agencia',          def:true  },
+    { key:'status',       label:'Estado',           def:true  },
+    { key:'weightLbs',    label:'Lbs',              def:true  },
+    { key:'invoiceValue', label:'Valor USD',        def:true  },
+    { key:'valueCOP',     label:'Valor COP',        def:false },
+    { key:'dateReceived', label:'Fecha Recepción',  def:true  },
+    { key:'carrier',      label:'Courier',          def:false },
+    { key:'store',        label:'Tienda',           def:false },
+    { key:'description',  label:'Descripción',      def:false },
+    { key:'invoiceStatus',label:'Estado Factura',   def:false },
+    { key:'userType',     label:'Tipo Usuario',     def:false },
+    { key:'deliveryCity', label:'Ciudad Destino',   def:false },
+];
+
 Object.assign(app, {
-    _infData: null,
+    _infData:    null,
+    _infPage:    0,
+    _infCols:    null,
+    _infColOrder:null,
 
     async _initInformes() {
         // Poblar selector de agencias
         const sel = document.getElementById('inf-agencia');
         if (!sel) return;
-        const agencies = this._agencies && this._agencies.length
-            ? this._agencies
-            : (useSupabase ? (await supabaseClient.from('agencies').select('id,name,slug').order('name')).data || [] : []);
-        this._agencies = agencies;
+        if (!this._agencies || !this._agencies.length) {
+            const { data } = await supabaseClient.from('agencies').select('id,name,slug,primaryColor,secondaryColor').order('name');
+            this._agencies = data || [];
+        }
         sel.innerHTML = '<option value="all">Todas las agencias</option>' +
-            agencies.filter(a => a.slug !== 'pakki').map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+            this._agencies.filter(a => a.slug !== 'pakki').map(a => `<option value="${a.id}">${a.name}</option>`).join('');
 
-        // Fechas por defecto: primer día del mes actual → hoy
+        // Columnas: inicializar si primera vez
+        if (!this._infCols) {
+            this._infCols     = Object.fromEntries(INF_COLUMNS.map(c => [c.key, c.def]));
+            this._infColOrder = INF_COLUMNS.map(c => c.key);
+        }
+        this._infRenderColSelector();
+
+        // Shortcuts de fecha
+        document.querySelectorAll('.inf-shortcut').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const r = btn.dataset.range;
+                const [d, h] = this._infDateRange(r);
+                document.getElementById('inf-fecha-desde').value = d;
+                document.getElementById('inf-fecha-hasta').value = h;
+                document.querySelectorAll('.inf-shortcut').forEach(b => b.classList.remove('btn-primary'));
+                btn.classList.add('btn-primary');
+                this.renderInformes();
+            });
+        });
+
+        // Fecha por defecto: este mes
         const now = new Date();
         const y = now.getFullYear(), m = String(now.getMonth()+1).padStart(2,'0');
         document.getElementById('inf-fecha-desde').value = `${y}-${m}-01`;
@@ -4675,16 +4715,78 @@ Object.assign(app, {
         await this.renderInformes();
     },
 
+    _infDateRange(range) {
+        const now = new Date();
+        const pad = n => String(n).padStart(2,'0');
+        const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+        const today = fmt(now);
+        if (range === 'today')      return [today, today];
+        if (range === 'yesterday')  { const d = new Date(now); d.setDate(d.getDate()-1); const s=fmt(d); return [s,s]; }
+        if (range === 'week')       { const d = new Date(now); d.setDate(d.getDate()-d.getDay()); return [fmt(d), today]; }
+        if (range === '7d')         { const d = new Date(now); d.setDate(d.getDate()-6); return [fmt(d), today]; }
+        if (range === '15d')        { const d = new Date(now); d.setDate(d.getDate()-14); return [fmt(d), today]; }
+        if (range === '30d')        { const d = new Date(now); d.setDate(d.getDate()-29); return [fmt(d), today]; }
+        if (range === 'month')      { return [`${now.getFullYear()}-${pad(now.getMonth()+1)}-01`, today]; }
+        if (range === 'lastmonth')  {
+            const y = now.getMonth() === 0 ? now.getFullYear()-1 : now.getFullYear();
+            const mo = now.getMonth() === 0 ? 12 : now.getMonth();
+            const last = new Date(y, mo, 0);
+            return [`${y}-${pad(mo)}-01`, fmt(last)];
+        }
+        return [today, today];
+    },
+
+    _infRenderColSelector() {
+        const el = document.getElementById('inf-col-selector');
+        if (!el) return;
+        el.innerHTML = this._infColOrder.map(key => {
+            const col = INF_COLUMNS.find(c => c.key === key);
+            if (!col) return '';
+            const checked = this._infCols[key] ? 'checked' : '';
+            return `<label draggable="true" data-col="${key}" ondragstart="app._infDragStart(event)" ondragover="app._infDragOver(event)" ondrop="app._infDrop(event)"
+                style="display:flex;align-items:center;gap:0.5rem;padding:0.4rem 0.6rem;border-radius:8px;cursor:grab;border:1px solid ${this._infCols[key] ? 'var(--primary)' : 'var(--border-color)'};background:${this._infCols[key] ? 'var(--primary)11' : 'transparent'};font-size:0.8rem;user-select:none;">
+                <span style="color:var(--text-muted);font-size:0.9rem;">⠿</span>
+                <input type="checkbox" ${checked} onchange="app._infToggleCol('${key}',this.checked)" style="cursor:pointer;">
+                <span style="font-weight:${this._infCols[key] ? '600' : '400'};color:${this._infCols[key] ? 'var(--primary)' : 'var(--text-primary)'};">${col.label}</span>
+            </label>`;
+        }).join('');
+    },
+
+    _infToggleCol(key, checked) {
+        this._infCols[key] = checked;
+        this._infRenderColSelector();
+        this._infRenderTable();
+    },
+
+    _infSelectAll(val) {
+        INF_COLUMNS.forEach(c => { this._infCols[c.key] = val; });
+        this._infRenderColSelector();
+        this._infRenderTable();
+    },
+
+    _infDragSrc: null,
+    _infDragStart(e) { this._infDragSrc = e.currentTarget.dataset.col; e.dataTransfer.effectAllowed = 'move'; },
+    _infDragOver(e)  { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; },
+    _infDrop(e) {
+        e.preventDefault();
+        const target = e.currentTarget.dataset.col;
+        if (!target || target === this._infDragSrc) return;
+        const order = this._infColOrder;
+        const fi = order.indexOf(this._infDragSrc), ti = order.indexOf(target);
+        order.splice(fi, 1); order.splice(ti, 0, this._infDragSrc);
+        this._infRenderColSelector();
+        this._infRenderTable();
+    },
+
     async renderInformes() {
         const desde   = document.getElementById('inf-fecha-desde').value;
         const hasta   = document.getElementById('inf-fecha-hasta').value;
         const agencia = document.getElementById('inf-agencia').value;
         const estado  = document.getElementById('inf-estado').value;
-        const grupo   = document.getElementById('inf-grupo').value;
 
         const tbody = document.getElementById('inf-tbody');
         const thead = document.getElementById('inf-thead');
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando…</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--text-muted);">Cargando…</td></tr>`;
 
         let packages = [];
         if (useSupabase) {
@@ -4692,7 +4794,7 @@ Object.assign(app, {
             if (desde) q = q.gte('dateReceived', desde);
             if (hasta) q = q.lte('dateReceived', hasta);
             if (agencia !== 'all') q = q.eq('agencyId', agencia);
-            if (estado !== 'all') q = q.eq('status', estado);
+            if (estado  !== 'all') q = q.eq('status', estado);
             const { data } = await q;
             packages = data || [];
         } else {
@@ -4700,100 +4802,319 @@ Object.assign(app, {
         }
 
         this._infData = packages;
+        this._infPage = 0;
         const agencies = this._agencies || [];
-        const trm = _liveTRM || 3800;
+        const trm  = _liveTRM || 3800;
+        const fmt  = n => Number(n).toLocaleString('es-CO', {minimumFractionDigits:2, maximumFractionDigits:2});
+        const fmtI = n => Math.round(n).toLocaleString('es-CO');
 
-        // Agrupar
-        const groups = {};
-        packages.forEach(pkg => {
-            const key = grupo === 'agency'
-                ? (pkg.agencyId || 'pakki')
-                : (pkg.lockerCode || '—');
-            if (!groups[key]) groups[key] = { paquetes: 0, lbs: 0, valorUSD: 0 };
-            groups[key].paquetes++;
-            groups[key].lbs     += parseFloat(pkg.weightLbs || 0);
-            groups[key].valorUSD+= parseFloat(pkg.invoiceValue || 0);
-        });
+        // ── Totales globales ───────────────────────────────────────
+        const totalPkgs  = packages.length;
+        const totalLbs   = packages.reduce((s,p) => s + parseFloat(p.weightLbs||0), 0);
+        const totalUSD   = packages.reduce((s,p) => s + parseFloat(p.invoiceValue||0), 0);
+        const entregados = packages.filter(p => p.status === 'Entregado').length;
 
-        // Totales globales
-        const totalPkgs = packages.length;
-        const totalLbs  = packages.reduce((s,p) => s + parseFloat(p.weightLbs||0), 0);
-        const totalUSD  = packages.reduce((s,p) => s + parseFloat(p.invoiceValue||0), 0);
-
-        // Cards resumen
-        const fmt = n => n.toLocaleString('es-CO', {minimumFractionDigits:2, maximumFractionDigits:2});
+        // ── 4 stat cards ──────────────────────────────────────────
         document.getElementById('inf-summary-cards').innerHTML = [
-            { label: 'Total paquetes', value: totalPkgs, icon: '📦', color: '#6366f1' },
-            { label: 'Total libras',   value: fmt(totalLbs) + ' lbs', icon: '⚖️', color: '#f97316' },
-            { label: 'Valor USD',      value: '$' + fmt(totalUSD), icon: '💵', color: '#10b981' },
-            { label: 'Valor COP',      value: '$' + Math.round(totalUSD * trm).toLocaleString('es-CO'), icon: '💰', color: '#8b5cf6' },
+            { label:'Total paquetes', value:totalPkgs,                  sub:`${entregados} entregados`,                              color:'#6366f1' },
+            { label:'Total libras',   value:fmt(totalLbs)+' lbs',       sub:totalPkgs ? fmt(totalLbs/totalPkgs)+' prom/pkg' : '—', color:'#f97316' },
+            { label:'Valor USD',      value:'$'+fmt(totalUSD),          sub:totalPkgs ? '$'+fmt(totalUSD/totalPkgs)+' prom/pkg' : '—', color:'#10b981' },
+            { label:'Valor COP',      value:'$'+fmtI(totalUSD*trm),     sub:'TRM $'+fmtI(trm),                                       color:'#8b5cf6' },
         ].map(c => `
-            <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1rem 1.25rem;">
-                <div style="font-size:1.5rem;margin-bottom:0.4rem;">${c.icon}</div>
-                <div style="font-size:0.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">${c.label}</div>
-                <div style="font-size:1.3rem;font-weight:800;color:${c.color};margin-top:0.2rem;">${c.value}</div>
+            <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.1rem 1.25rem;">
+                <div style="font-size:0.72rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:0.5rem;">${c.label}</div>
+                <div style="font-size:1.5rem;font-weight:800;color:${c.color};line-height:1.1;">${c.value}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.3rem;">${c.sub}</div>
             </div>`).join('');
 
-        if (!Object.keys(groups).length) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">Sin datos para los filtros seleccionados</td></tr>`;
-            thead.innerHTML = '';
+        // ── Cards por agencia ─────────────────────────────────────
+        const agencyGroups = {};
+        packages.forEach(pkg => {
+            const key = pkg.agencyId || '__pakki__';
+            if (!agencyGroups[key]) agencyGroups[key] = { paquetes:0, lbs:0, valorUSD:0, entregados:0 };
+            agencyGroups[key].paquetes++;
+            agencyGroups[key].lbs      += parseFloat(pkg.weightLbs||0);
+            agencyGroups[key].valorUSD += parseFloat(pkg.invoiceValue||0);
+            if (pkg.status === 'Entregado') agencyGroups[key].entregados++;
+        });
+        const agencyCardsEl = document.getElementById('inf-agency-cards');
+        agencyCardsEl.innerHTML = Object.keys(agencyGroups).length
+            ? Object.entries(agencyGroups).sort((a,b) => b[1].paquetes - a[1].paquetes).map(([key, g]) => {
+                const ag    = agencies.find(a => a.id === key);
+                const name  = ag ? ag.name : 'Pakki (directo)';
+                const color = ag?.primaryColor || 'var(--primary)';
+                const pct   = g.paquetes ? Math.round(g.entregados/g.paquetes*100) : 0;
+                return `<div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:1.1rem 1.25rem;">
+                    <p style="font-size:0.85rem;font-weight:700;margin:0 0 0.5rem;color:${color};">${name}</p>
+                    <p style="font-size:2rem;font-weight:800;margin:0;line-height:1.1;">${g.paquetes}</p>
+                    <p style="font-size:0.75rem;color:var(--text-muted);margin:0.25rem 0 0.6rem;">${fmt(g.lbs)} lbs · $${fmt(g.valorUSD)} USD</p>
+                    <div style="background:var(--border-color);border-radius:4px;height:4px;overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:${color};border-radius:4px;"></div>
+                    </div>
+                    <p style="font-size:0.72rem;color:var(--text-muted);margin:0.3rem 0 0;">${g.entregados}/${g.paquetes} entregados · ${pct}%</p>
+                </div>`;
+            }).join('') : '';
+
+        // ── Gráfica: estado (barras horizontales) ─────────────────
+        const estadoPalette = {
+            'Entregado':        '#10b981',
+            'En Bodega Bogotá': '#6366f1',
+            'En Tránsito':      '#f97316',
+            'En Bodega Miami':  '#8b5cf6',
+            'Pendiente':        '#ef4444',
+        };
+        const estadoCounts = {};
+        packages.forEach(p => { estadoCounts[p.status||'Sin estado'] = (estadoCounts[p.status||'Sin estado']||0)+1; });
+        const estadoMax = Math.max(...Object.values(estadoCounts), 1);
+        const chartEstado = document.getElementById('inf-chart-estado');
+        if (chartEstado) {
+            chartEstado.innerHTML = Object.entries(estadoCounts).sort((a,b)=>b[1]-a[1]).map(([label, val]) => {
+                const pct = Math.round(val/estadoMax*100);
+                const color = estadoPalette[label] || '#94a3b8';
+                return `<div style="margin-bottom:0.65rem;">
+                    <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:3px;">
+                        <span style="font-weight:600;color:var(--text-primary);">${label}</span>
+                        <span style="color:var(--text-muted);">${val} <small style="opacity:.7;">(${Math.round(val/totalPkgs*100)||0}%)</small></span>
+                    </div>
+                    <div style="background:var(--border-color);border-radius:4px;height:10px;overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:${color};border-radius:4px;transition:width .4s;"></div>
+                    </div>
+                </div>`;
+            }).join('') || `<p style="color:var(--text-muted);font-size:0.82rem;">Sin datos</p>`;
+        }
+
+        // ── Gráfica: agencias donut SVG ───────────────────────────
+        const agencyPkgGroups = {};
+        packages.forEach(pkg => {
+            const ag = agencies.find(a => a.id === pkg.agencyId);
+            const name = ag ? ag.name : 'Pakki';
+            const color = ag?.primaryColor || '#6366f1';
+            if (!agencyPkgGroups[name]) agencyPkgGroups[name] = { count:0, color };
+            agencyPkgGroups[name].count++;
+        });
+        const agenciesArr = Object.entries(agencyPkgGroups).sort((a,b)=>b[1].count-a[1].count);
+        const chartAgencia = document.getElementById('inf-chart-agencia');
+        if (chartAgencia && agenciesArr.length) {
+            const total = agenciesArr.reduce((s,[,v])=>s+v.count,0);
+            let cumDeg = -90;
+            const slices = agenciesArr.map(([name, v]) => {
+                const deg = (v.count/total)*360;
+                const r1 = cumDeg*(Math.PI/180);
+                const r2 = (cumDeg+deg)*(Math.PI/180);
+                const x1 = 50+40*Math.cos(r1), y1 = 50+40*Math.sin(r1);
+                const x2 = 50+40*Math.cos(r2), y2 = 50+40*Math.sin(r2);
+                const large = deg > 180 ? 1 : 0;
+                const path = deg >= 359.9
+                    ? `M50,50 m-40,0 a40,40 0 1,1 80,0 a40,40 0 1,1 -80,0`
+                    : `M50,50 L${x1},${y1} A40,40 0 ${large},1 ${x2},${y2} Z`;
+                cumDeg += deg;
+                return { name, count:v.count, color:v.color, path };
+            });
+            const legendHtml = slices.slice(0,8).map(s =>
+                `<div style="display:flex;align-items:center;gap:0.4rem;font-size:0.75rem;margin-bottom:3px;">
+                    <div style="width:10px;height:10px;border-radius:50%;background:${s.color};flex-shrink:0;"></div>
+                    <span style="color:var(--text-primary);font-weight:600;">${s.name}</span>
+                    <span style="color:var(--text-muted);margin-left:auto;">${s.count} (${Math.round(s.count/total*100)}%)</span>
+                </div>`
+            ).join('');
+            chartAgencia.innerHTML = `
+                <div style="display:flex;align-items:center;gap:1.5rem;">
+                    <svg viewBox="0 0 100 100" style="width:120px;height:120px;flex-shrink:0;">
+                        ${slices.map(s=>`<path d="${s.path}" fill="${s.color}" stroke="var(--bg-card)" stroke-width="1.5"/>`).join('')}
+                        <circle cx="50" cy="50" r="22" fill="var(--bg-card)"/>
+                        <text x="50" y="47" text-anchor="middle" font-size="10" fill="var(--text-muted)" font-family="system-ui">${total}</text>
+                        <text x="50" y="58" text-anchor="middle" font-size="7" fill="var(--text-muted)" font-family="system-ui">paquetes</text>
+                    </svg>
+                    <div style="flex:1;">${legendHtml}</div>
+                </div>`;
+        } else if (chartAgencia) {
+            chartAgencia.innerHTML = `<p style="color:var(--text-muted);font-size:0.82rem;">Sin datos</p>`;
+        }
+
+        // ── Gráfica: casilleros top (barras) ──────────────────────
+        const lockerCounts = {};
+        packages.forEach(p => { const k=p.lockerCode||'—'; lockerCounts[k]=(lockerCounts[k]||0)+1; });
+        const lockerMax = Math.max(...Object.values(lockerCounts), 1);
+        const chartLocker = document.getElementById('inf-chart-casillero');
+        if (chartLocker) {
+            const top12 = Object.entries(lockerCounts).sort((a,b)=>b[1]-a[1]).slice(0,12);
+            chartLocker.innerHTML = top12.map(([label, val]) => {
+                const pct = Math.round(val/lockerMax*100);
+                return `<div style="margin-bottom:0.55rem;">
+                    <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:2px;">
+                        <span style="font-weight:600;font-family:monospace;color:var(--text-primary);">${label}</span>
+                        <span style="color:var(--text-muted);">${val}</span>
+                    </div>
+                    <div style="background:var(--border-color);border-radius:4px;height:8px;overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:var(--primary);border-radius:4px;transition:width .4s;"></div>
+                    </div>
+                </div>`;
+            }).join('') || `<p style="color:var(--text-muted);font-size:0.82rem;">Sin datos</p>`;
+        }
+
+        // ── Gráfica: valor USD por agencia (barras) ───────────────
+        const agValGroups = {};
+        packages.forEach(pkg => {
+            const ag = agencies.find(a => a.id === pkg.agencyId);
+            const name = ag ? ag.name : 'Pakki';
+            const color = ag?.primaryColor || '#6366f1';
+            if (!agValGroups[name]) agValGroups[name] = { val:0, color };
+            agValGroups[name].val += parseFloat(pkg.invoiceValue||0);
+        });
+        const valMax = Math.max(...Object.values(agValGroups).map(v=>v.val), 1);
+        const chartValor = document.getElementById('inf-chart-valor');
+        if (chartValor) {
+            chartValor.innerHTML = Object.entries(agValGroups).sort((a,b)=>b[1].val-a[1].val).map(([label, v]) => {
+                const pct = Math.round(v.val/valMax*100);
+                return `<div style="margin-bottom:0.55rem;">
+                    <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:2px;">
+                        <span style="font-weight:600;color:var(--text-primary);">${label}</span>
+                        <span style="color:var(--text-muted);">$${fmt(v.val)}</span>
+                    </div>
+                    <div style="background:var(--border-color);border-radius:4px;height:8px;overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:${v.color};border-radius:4px;transition:width .4s;"></div>
+                    </div>
+                </div>`;
+            }).join('') || `<p style="color:var(--text-muted);font-size:0.82rem;">Sin datos</p>`;
+        }
+
+        // ── Conteo + tabla ────────────────────────────────────────
+        document.getElementById('inf-detail-count').textContent = `Detalle (${packages.length})`;
+        this._infRenderTable();
+    },
+
+    _infRenderTable() {
+        const packages = this._infData || [];
+        const thead = document.getElementById('inf-thead');
+        const tbody = document.getElementById('inf-tbody');
+        const paginationEl = document.getElementById('inf-pagination');
+        if (!tbody) return;
+
+        const agencies = this._agencies || [];
+        const trm  = _liveTRM || 3800;
+        const fmt  = n => Number(n).toLocaleString('es-CO', {minimumFractionDigits:2, maximumFractionDigits:2});
+        const fmtI = n => Math.round(n).toLocaleString('es-CO');
+        const estadoColors = {
+            'Entregado':        { bg:'#dcfce7', color:'#166534' },
+            'En Bodega Bogotá': { bg:'#dbeafe', color:'#1e40af' },
+            'En Tránsito':      { bg:'#fef9c3', color:'#854d0e' },
+            'En Bodega Miami':  { bg:'#f3e8ff', color:'#6b21a8' },
+            'Pendiente':        { bg:'#fee2e2', color:'#991b1b' },
+        };
+
+        const activeCols = (this._infColOrder || INF_COLUMNS.map(c=>c.key))
+            .filter(k => this._infCols && this._infCols[k]);
+
+        // Paginación
+        const pageSizeEl = document.getElementById('inf-page-size');
+        const pageSize = pageSizeEl ? parseInt(pageSizeEl.value)||25 : 25;
+        const totalPages = Math.ceil(packages.length / pageSize) || 1;
+        if (this._infPage >= totalPages) this._infPage = totalPages - 1;
+        const page = this._infPage;
+        const slice = packages.slice(page * pageSize, (page+1) * pageSize);
+
+        if (thead) {
+            thead.innerHTML = `<tr>${activeCols.map(k => {
+                const col = INF_COLUMNS.find(c=>c.key===k);
+                const isNum = ['weightLbs','invoiceValue','valueCOP'].includes(k);
+                return `<th style="${isNum?'text-align:right;':''}">${col?.label||k}</th>`;
+            }).join('')}</tr>`;
+        }
+
+        if (!packages.length) {
+            tbody.innerHTML = `<tr><td colspan="${activeCols.length||1}" style="text-align:center;padding:2rem;color:var(--text-muted);">Sin datos para los filtros seleccionados</td></tr>`;
+            if (paginationEl) paginationEl.innerHTML = '';
             return;
         }
 
-        // Header
-        const col1 = grupo === 'agency' ? 'Agencia' : 'Casillero';
-        thead.innerHTML = `<tr>
-            <th>${col1}</th>
-            <th style="text-align:right;">Paquetes</th>
-            <th style="text-align:right;">Libras</th>
-            <th style="text-align:right;">Valor USD</th>
-            <th style="text-align:right;">Valor COP</th>
-            <th style="text-align:right;">Prom. USD/lb</th>
-        </tr>`;
+        tbody.innerHTML = slice.map(pkg => {
+            const ag     = agencies.find(a => a.id === pkg.agencyId);
+            const agName = ag ? ag.name : 'Pakki';
+            const agColor= ag?.primaryColor || 'var(--primary)';
+            const lbs    = parseFloat(pkg.weightLbs||0);
+            const usd    = parseFloat(pkg.invoiceValue||0);
+            const st     = estadoColors[pkg.status] || { bg:'#f1f5f9', color:'#475569' };
+            const vals   = {
+                tracking:     `<span style="font-family:monospace;font-size:0.8rem;">${pkg.tracking||'—'}</span>`,
+                lockerCode:   `<strong>${pkg.lockerCode||'—'}</strong>`,
+                agencyName:   `<span style="font-size:0.75rem;font-weight:700;padding:2px 8px;border-radius:20px;background:${agColor}22;color:${agColor};">${agName}</span>`,
+                status:       `<span style="font-size:0.75rem;font-weight:600;padding:2px 8px;border-radius:20px;background:${st.bg};color:${st.color};">${pkg.status||'—'}</span>`,
+                weightLbs:    lbs.toFixed(2),
+                invoiceValue: `$${fmt(usd)}`,
+                valueCOP:     `<span style="color:var(--text-muted);">$${fmtI(usd*trm)}</span>`,
+                dateReceived: `<span style="color:var(--text-muted);font-size:0.82rem;">${pkg.dateReceived||'—'}</span>`,
+                carrier:      pkg.carrier||'—',
+                store:        pkg.store||'—',
+                description:  pkg.description||'—',
+                invoiceStatus:pkg.invoiceStatus||'—',
+                userType:     pkg.userType||'—',
+                deliveryCity: pkg.deliveryCity||'—',
+            };
+            const isNum = k => ['weightLbs','invoiceValue','valueCOP'].includes(k);
+            return `<tr>${activeCols.map(k => `<td style="${isNum(k)?'text-align:right;':''}">${vals[k]??'—'}</td>`).join('')}</tr>`;
+        }).join('');
 
-        // Filas ordenadas por cantidad de paquetes desc
-        const rows = Object.entries(groups).sort((a,b) => b[1].paquetes - a[1].paquetes);
-        tbody.innerHTML = rows.map(([key, g]) => {
-            const label = grupo === 'agency'
-                ? (agencies.find(a => a.id === key)?.name || (key === 'pakki' ? 'Pakki (directo)' : key))
-                : key;
-            const cop = Math.round(g.valorUSD * trm);
-            const promLb = g.lbs > 0 ? (g.valorUSD / g.lbs) : 0;
-            const color = grupo === 'agency'
-                ? (agencies.find(a => a.id === key)?.primaryColor || 'var(--primary)')
-                : 'var(--primary)';
-            return `<tr>
-                <td><span style="font-weight:700;color:${color};">${label}</span></td>
-                <td style="text-align:right;font-weight:700;">${g.paquetes}</td>
-                <td style="text-align:right;">${g.lbs.toFixed(2)}</td>
-                <td style="text-align:right;">$${fmt(g.valorUSD)}</td>
-                <td style="text-align:right;">$${cop.toLocaleString('es-CO')}</td>
-                <td style="text-align:right;">${promLb > 0 ? '$'+fmt(promLb) : '—'}</td>
-            </tr>`;
-        }).join('') + `<tr style="background:var(--bg-app);font-weight:800;border-top:2px solid var(--border-color);">
-            <td>TOTAL</td>
-            <td style="text-align:right;">${totalPkgs}</td>
-            <td style="text-align:right;">${totalLbs.toFixed(2)}</td>
-            <td style="text-align:right;">$${fmt(totalUSD)}</td>
-            <td style="text-align:right;">$${Math.round(totalUSD*trm).toLocaleString('es-CO')}</td>
-            <td style="text-align:right;">${totalLbs > 0 ? '$'+fmt(totalUSD/totalLbs) : '—'}</td>
-        </tr>`;
+        // ── Paginación ────────────────────────────────────────────
+        if (paginationEl) {
+            const btnStyle = (active, disabled) =>
+                `style="padding:4px 10px;border-radius:6px;border:1px solid var(--border-color);background:${active?'var(--primary)':'var(--bg-card)'};color:${active?'#fff':'var(--text-primary)'};cursor:${disabled?'default':'pointer'};font-size:0.8rem;"`;
+            const makeBtn = (label, pg, active=false, disabled=false) =>
+                `<button ${btnStyle(active,disabled)} onclick="app._infGoPage(${pg})">${label}</button>`;
+            let btns = makeBtn('«', 0, false, page===0) + makeBtn('‹', page-1, false, page===0);
+            const start = Math.max(0, page-2), end = Math.min(totalPages-1, page+2);
+            for (let i=start; i<=end; i++) btns += makeBtn(i+1, i, i===page);
+            btns += makeBtn('›', page+1, false, page===totalPages-1) + makeBtn('»', totalPages-1, false, page===totalPages-1);
+            paginationEl.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:0.75rem 0;flex-wrap:wrap;gap:0.5rem;">
+                    <span style="font-size:0.8rem;color:var(--text-muted);">
+                        Mostrando ${page*pageSize+1}–${Math.min((page+1)*pageSize, packages.length)} de ${packages.length}
+                    </span>
+                    <div style="display:flex;gap:4px;">${btns}</div>
+                </div>`;
+        }
+    },
+
+    _infGoPage(pg) {
+        const packages = this._infData || [];
+        const pageSizeEl = document.getElementById('inf-page-size');
+        const pageSize = pageSizeEl ? parseInt(pageSizeEl.value)||25 : 25;
+        const totalPages = Math.ceil(packages.length/pageSize)||1;
+        this._infPage = Math.max(0, Math.min(pg, totalPages-1));
+        this._infRenderTable();
     },
 
     exportInformesCSV() {
-        const grupo = document.getElementById('inf-grupo')?.value || 'agency';
-        const col1  = grupo === 'agency' ? 'Agencia' : 'Casillero';
-        const thead = document.getElementById('inf-thead');
-        const tbody = document.getElementById('inf-tbody');
-        if (!thead || !tbody) return;
-
-        const headers = Array.from(thead.querySelectorAll('th')).map(th => th.textContent.trim());
-        const dataRows = Array.from(tbody.querySelectorAll('tr')).map(tr =>
-            Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim())
-        ).filter(r => r.length);
-
-        const csv = [headers, ...dataRows].map(r => r.map(c => `"${c}"`).join(',')).join('\n');
-        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+        const packages = this._infData || [];
+        if (!packages.length) return;
+        const agencies = this._agencies || [];
+        const trm = _liveTRM || 3800;
+        const activeCols = (this._infColOrder || INF_COLUMNS.map(c=>c.key))
+            .filter(k => this._infCols && this._infCols[k]);
+        const headers = activeCols.map(k => INF_COLUMNS.find(c=>c.key===k)?.label || k);
+        const rows = packages.map(pkg => {
+            const ag = agencies.find(a => a.id === pkg.agencyId);
+            const lbs = parseFloat(pkg.weightLbs||0);
+            const usd = parseFloat(pkg.invoiceValue||0);
+            const vals = {
+                tracking:     pkg.tracking||'',
+                lockerCode:   pkg.lockerCode||'',
+                agencyName:   ag ? ag.name : 'Pakki',
+                status:       pkg.status||'',
+                weightLbs:    lbs.toFixed(2),
+                invoiceValue: usd.toFixed(2),
+                valueCOP:     Math.round(usd*trm),
+                dateReceived: pkg.dateReceived||'',
+                carrier:      pkg.carrier||'',
+                store:        pkg.store||'',
+                description:  pkg.description||'',
+                invoiceStatus:pkg.invoiceStatus||'',
+                userType:     pkg.userType||'',
+                deliveryCity: pkg.deliveryCity||'',
+            };
+            return activeCols.map(k => `"${String(vals[k]??'').replace(/"/g,'""')}"`);
+        });
+        const csv = [headers.map(h=>`"${h}"`).join(','), ...rows.map(r=>r.join(','))].join('\n');
+        const blob = new Blob(['﻿'+csv], { type:'text/csv;charset=utf-8;' });
         const url  = URL.createObjectURL(blob);
         const a    = document.createElement('a');
         a.href = url; a.download = `informe_${new Date().toISOString().slice(0,10)}.csv`;
