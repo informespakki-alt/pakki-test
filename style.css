@@ -785,6 +785,22 @@ tr:hover td {
     transform: translateY(0);
 }
 
+.modal-box {
+    background: var(--bg-card, #1e293b);
+    border: 1px solid var(--border-color, rgba(255,255,255,0.08));
+    border-radius: var(--radius-lg, 12px);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    width: 95%;
+    max-height: 90vh;
+    overflow-y: auto;
+    transform: translateY(20px);
+    transition: transform 0.3s ease;
+}
+
+.modal-overlay.active .modal-box {
+    transform: translateY(0);
+}
+
 .modal-header {
     display: flex;
     justify-content: space-between;

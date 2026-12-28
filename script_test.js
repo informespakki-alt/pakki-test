@@ -4542,10 +4542,13 @@ ${content}
         this.closeModal('modal-agency-form');
         this.showAlert(`Agencia <strong>${name}</strong> ${id ? 'actualizada' : 'creada'} correctamente.`, 'success');
         await this.renderAgencias();
-        this._showUrlsModal(`🔗 URLs de acceso — ${name}`, [
-            { label: 'Panel Admin de la Agencia', url: adminUrl },
-            { label: 'Portal de Clientes (Casillero)', url: clientUrl },
-        ]);
+        // Mostrar URLs solo al crear agencia nueva, no al editar
+        if (!id) {
+            this._showUrlsModal(`🔗 URLs de acceso — ${name}`, [
+                { label: 'Panel Admin de la Agencia', url: adminUrl },
+                { label: 'Portal de Clientes (Casillero)', url: clientUrl },
+            ]);
+        }
     },
 
     _paymentBadge: function(status) {
