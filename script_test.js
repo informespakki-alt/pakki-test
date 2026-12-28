@@ -493,8 +493,9 @@ async function loadState() {
     try {
     if (useSupabase) {
         try {
-            // Pakki master ve todo; otras agencias ven solo sus registros
-            const isMaster = state.agency && state.agency.slug === 'pakki';
+            // isMaster solo cuando la URL tiene ?agency=pakki — evita que el
+            // fallback de loadAgency() otorgue acceso master a slugs no encontrados
+            const isMaster = detectAgencySlug() === 'pakki';
             const aid = isMaster ? null : state.agencyId;
 
             let usersQ = supabaseClient.from('users').select('*');
@@ -2752,16 +2753,22 @@ const app = {
         if (dobErr) dobErr.style.display = 'none';
         if (!terms) { alert('Debes aceptar los Términos y Condiciones para continuar.'); return; }
         
-        // Auto-generate locker code: buscar el mayor número PAKKIXXXXX e incrementar
-        let maxSequence = 50191; // seed basado en el último código importado
+        // Auto-generate locker code usando el prefijo de la agencia
+        const ag = state.agency || {};
+        const prefix = (ag.lockerPrefix || '').toUpperCase()
+            || (ag.slug === 'pakki' ? 'PAKKI' : ag.slug.toUpperCase().replace(/[^A-Z0-9]/g,'').substring(0,6))
+            || 'PAKKI';
+        const prefixEsc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const prefixRe  = new RegExp(`^${prefixEsc}(\\d+)$`, 'i');
+        let maxSequence = 1000;
         state.users.forEach(u => {
-            const match = (u.lockerCode || '').match(/PAKKI(\d+)/i);
+            const match = (u.lockerCode || '').match(prefixRe);
             if (match) {
                 const seq = parseInt(match[1]);
                 if (seq > maxSequence) maxSequence = seq;
             }
         });
-        const lockerCode = `PAKKI${maxSequence + 1}`;
+        const lockerCode = `${prefix}${maxSequence + 1}`;
         const todayStr = new Date().toISOString().split('T')[0];
         
         const newUser = {
@@ -4363,6 +4370,7 @@ ${content}
         document.getElementById('agency-form-type').value = 'business';
         document.getElementById('agency-form-status').value = 'activo';
         document.getElementById('agency-form-logo').value = '';
+        const pfxEl = document.getElementById('agency-form-prefix'); if (pfxEl) pfxEl.value = '';
         document.getElementById('agency-form-contact-name').value = '';
         document.getElementById('agency-form-contact-email').value = '';
         document.getElementById('agency-form-contact-address').value = '';
@@ -4394,6 +4402,7 @@ ${content}
         document.getElementById('agency-form-type').value = ag.partnerType || 'business';
         document.getElementById('agency-form-status').value = ag.status || 'activo';
         document.getElementById('agency-form-logo').value = ag.logoUrl || '';
+        const pfxElF = document.getElementById('agency-form-prefix'); if (pfxElF) pfxElF.value = ag.lockerPrefix || '';
         document.getElementById('agency-form-contact-name').value = ag.contactName || '';
         document.getElementById('agency-form-contact-email').value = ag.contactEmail || '';
         document.getElementById('agency-form-contact-address').value = ag.contactAddress || '';
@@ -4527,8 +4536,9 @@ ${content}
         const billingCity   = document.getElementById('agency-form-billing-city').value.trim() || null;
         const billingCountry= document.getElementById('agency-form-billing-country').value.trim() || null;
 
+        const lockerPrefix = (document.getElementById('agency-form-prefix')?.value || '').toUpperCase().trim() || null;
         const { adminUrl, clientUrl } = agencyAccessUrls(slug);
-        const payload = { name, slug, primaryColor, secondaryColor, domain, isActive, partnerType, status, logoUrl,
+        const payload = { name, slug, primaryColor, secondaryColor, domain, isActive, partnerType, status, logoUrl, lockerPrefix,
             contactName, contactEmail, contactAddress, contactCity, contactCountry,
             billingRazonSocial, billingNit, billingEmail, billingAddress, billingCity, billingCountry,
             adminUrl, clientUrl,

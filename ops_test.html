@@ -1405,6 +1405,12 @@
                                 <p style="font-size:0.75rem; color:var(--text-muted); margin:0.3rem 0 0;">Solo letras, números y guiones. Acceso: ?agency=slug</p>
                             </div>
                             <div>
+                                <label style="font-size:0.82rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:0.4rem;">Prefijo Casillero *</label>
+                                <input id="agency-form-prefix" type="text" placeholder="Ej. CHR, PT, MC" class="form-input" style="width:100%; box-sizing:border-box; text-transform:uppercase;" maxlength="8"
+                                    oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')">
+                                <p style="font-size:0.75rem; color:var(--text-muted); margin:0.3rem 0 0;">Código corto para casilleros. Ej: CHR → CHR1001, CHR1002…</p>
+                            </div>
+                            <div>
                                 <label style="font-size:0.82rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:0.4rem;">Color primario</label>
                                 <div style="display:flex; align-items:center; gap:0.75rem;">
                                     <input id="agency-form-color" type="color" value="#6366f1" style="width:48px; height:36px; border:1px solid var(--border-color); border-radius:8px; padding:2px; cursor:pointer;" oninput="document.getElementById('agency-form-color-hex').value=this.value">
