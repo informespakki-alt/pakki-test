@@ -2728,13 +2728,29 @@ const app = {
 
     // EVENT HANDLERS
     handleRegisterUser: async function() {
-        const name = document.getElementById('user-fullname').value.trim();
-        const email = document.getElementById('user-email').value.trim();
-        const phone = document.getElementById('user-phone').value.trim();
-        const doc = document.getElementById('user-doc').value.trim();
-        const city = document.getElementById('user-city').value.trim();
-        const address = document.getElementById('user-address').value.trim();
+        const name     = document.getElementById('user-fullname').value.trim();
+        const email    = document.getElementById('user-email').value.trim();
+        const phone    = document.getElementById('user-phone').value.trim();
+        const doc      = document.getElementById('user-doc').value.trim();
+        const city     = document.getElementById('user-city').value.trim();
+        const address  = document.getElementById('user-address').value.trim();
         const userType = document.getElementById('user-type').value || 'cliente';
+        const dobVal   = document.getElementById('user-dob')?.value || '';
+        const terms    = document.getElementById('user-terms')?.checked;
+
+        // Validar mayor de edad
+        const dobErr = document.getElementById('user-dob-error');
+        if (dobVal) {
+            const dob = new Date(dobVal);
+            const age = (new Date() - dob) / (365.25 * 24 * 3600 * 1000);
+            if (age < 18) {
+                if (dobErr) dobErr.style.display = '';
+                document.getElementById('user-dob').focus();
+                return;
+            }
+        }
+        if (dobErr) dobErr.style.display = 'none';
+        if (!terms) { alert('Debes aceptar los Términos y Condiciones para continuar.'); return; }
         
         // Auto-generate locker code: buscar el mayor número PAKKIXXXXX e incrementar
         let maxSequence = 50191; // seed basado en el último código importado
@@ -2759,6 +2775,7 @@ const app = {
             lockerCode,
             userType,
             dateCreated: todayStr,
+            dob: dobVal || null,
             agencyId: state.agencyId || undefined
         };
         
@@ -2776,19 +2793,20 @@ const app = {
         }
         
         await loadState();
-        this.showAlert(`Cliente registrado con éxito. Casillero asignado: <strong>${lockerCode}</strong>`, 'success');
+        this.showAlert(`Casillero registrado con éxito. Código asignado: <strong>${lockerCode}</strong>`, 'success');
         if (newUser.email) { const _ep = (state.providers || []).find(p => (p.alias||'').toLowerCase().includes('express')); sendEmail({ tipo: 'bienvenida', email: newUser.email, nombre: newUser.name, lockerCode: newUser.lockerCode, address: (_ep && _ep.direccion) ? _ep.direccion : '8524 NW 61st ST, Suite 105 · Miami, FL 33195' }); }
         document.getElementById('form-register-user').reset();
+        this.switchTab('tab-casillero-list');
 
-        // Mostrar URLs de acceso del casillero
+        // Mostrar URLs de acceso — DESPUÉS de switchTab para que el modal tenga fondo limpio
         const ag = state.agency || {};
         const { clientUrl } = agencyAccessUrls(ag.slug || detectAgencySlug());
-        this._showUrlsModal(`📦 Acceso del cliente — ${name}`, [
-            { label: 'Código de Casillero Asignado', url: lockerCode },
-            { label: 'URL del Portal (enviar al cliente)', url: clientUrl },
-        ]);
-
-        this.switchTab('tab-casillero-list');
+        setTimeout(() => {
+            this._showUrlsModal(`📦 Acceso del cliente — ${name}`, [
+                { label: 'Código de Casillero Asignado', url: lockerCode },
+                { label: 'URL del Portal (enviar al cliente)', url: clientUrl },
+            ]);
+        }, 50);
     },
 
     _registeringPrealert: false,
@@ -4010,6 +4028,10 @@ ${content}
     renderProviders: function() {
         const tbody = document.getElementById('providers-tbody');
         if (!tbody) return;
+        // Solo master puede crear proveedores
+        const isMaster = state.agency && state.agency.slug === 'pakki';
+        const btn = document.getElementById('btn-nuevo-proveedor');
+        if (btn) btn.style.display = isMaster ? '' : 'none';
         const list = state.providers || [];
         if (!list.length) {
             tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">No hay proveedores registrados.</td></tr>';

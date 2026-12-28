@@ -63,7 +63,7 @@
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM4 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 0110.374 21c-2.331 0-4.512-.645-6.374-1.766z" />
                         </svg>
-                        <span>Registrar Usuario</span>
+                        <span>Registrar Casillero</span>
                     </a>
                 </li>
                 <li class="menu-item" data-tab="tab-casillero-list">
@@ -350,7 +350,7 @@
                             <h2>🔒 Proveedores Aliados</h2>
                             <p style="font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem;">Información interna — no visible para clientes</p>
                         </div>
-                        <button class="btn btn-primary" style="font-size:0.85rem; padding:0.45rem 1rem;" onclick="app.openProviderModal(null)">➕ Nuevo Proveedor</button>
+                        <button id="btn-nuevo-proveedor" class="btn btn-primary" style="font-size:0.85rem; padding:0.45rem 1rem;" onclick="app.openProviderModal(null)">➕ Nuevo Proveedor</button>
                     </div>
                     <div class="table-container">
                         <table>
@@ -412,6 +412,17 @@
                                 <option value="cliente">Cliente</option>
                             </select>
                             <span style="font-size:0.75rem; color:var(--text-muted);">Define las tarifas y privilegios del casillero.</span>
+                        </div>
+                        <div class="form-group" style="margin-top: 0.5rem;">
+                            <label for="user-dob">Fecha de Nacimiento *</label>
+                            <input type="date" id="user-dob" required max="">
+                            <span id="user-dob-error" style="display:none;color:var(--danger);font-size:0.78rem;">Debes ser mayor de 18 años para registrarte.</span>
+                        </div>
+                        <div style="margin-top:1rem;padding:0.75rem 1rem;background:var(--bg-secondary);border-radius:var(--radius-md);border:1px solid var(--border-color);">
+                            <label style="display:flex;align-items:flex-start;gap:0.6rem;cursor:pointer;font-size:0.85rem;">
+                                <input type="checkbox" id="user-terms" required style="margin-top:3px;cursor:pointer;accent-color:var(--primary);">
+                                <span>Acepto los <a id="link-terms" href="#" target="_blank" style="color:var(--primary);font-weight:600;">Términos y Condiciones</a> del servicio de casillero internacional. *</span>
+                            </label>
                         </div>
                         <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 2rem;">
                             <button type="reset" class="btn btn-secondary">Limpiar Formulario</button>
@@ -3766,6 +3777,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-    <script src="script_test.js?v=1.1.1"></script>
+    <script src="script_test.js?v=1.1.2"></script>
 </body>
 </html>
