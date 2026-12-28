@@ -527,9 +527,9 @@ async function loadState() {
             const { data: purchaseRequests } = await prQ;
             const { data: userTypes }        = await supabaseClient.from('user_types').select('*').order('label');
             const { data: tariffs }          = await supabaseClient.from('tariffs').select('*');
-            let provQ = supabaseClient.from('providers').select('*').order('nombre');
-            if (aid) provQ = provQ.eq('agencyId', aid);
-            const { data: providers } = await provQ;
+            // Providers son un recurso global — no filtrar por agencyId
+            // La visibilidad por agencia se controla por settings.enabledProviders
+            const { data: providers } = await supabaseClient.from('providers').select('*').order('nombre');
 
             // Actualizar state con datos frescos de Supabase
             state.users            = users            || [];
@@ -4032,7 +4032,9 @@ ${content}
         const isMaster = state.agency && state.agency.slug === 'pakki';
         const btn = document.getElementById('btn-nuevo-proveedor');
         if (btn) btn.style.display = isMaster ? '' : 'none';
-        const list = state.providers || [];
+        // Agencias solo ven sus providers habilitados
+        const enabledIds = !isMaster ? (state.agency?.settings?.enabledProviders || []) : null;
+        const list = (state.providers || []).filter(p => !enabledIds || enabledIds.includes(p.id));
         if (!list.length) {
             tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">No hay proveedores registrados.</td></tr>';
             return;
@@ -4135,9 +4137,11 @@ ${content}
             .normalize('NFD').replace(/[̀-ͯ]/g, '')
             .replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
-        const providers = [...(state.providers || [])].sort((a, b) =>
-            a.estado === b.estado ? 0 : a.estado === 'activo' ? -1 : 1
-        );
+        const isMasterView = state.agency && state.agency.slug === 'pakki';
+        const enabledIds   = !isMasterView ? (state.agency?.settings?.enabledProviders || []) : null;
+        const providers = [...(state.providers || [])]
+            .filter(p => !enabledIds || enabledIds.includes(p.id))
+            .sort((a, b) => a.estado === b.estado ? 0 : a.estado === 'activo' ? -1 : 1);
 
         // Filtros
         let fHTML = `<button class="bodega-filter-btn active" onclick="filterBodegas('all', this)">🌎 Todas</button>`;
