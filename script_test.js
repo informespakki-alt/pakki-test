@@ -2806,8 +2806,7 @@ const app = {
         this.switchTab('tab-casillero-list');
 
         // Mostrar URLs de acceso — DESPUÉS de switchTab para que el modal tenga fondo limpio
-        const ag = state.agency || {};
-        const { clientUrl } = agencyAccessUrls(ag.slug || detectAgencySlug());
+        const { clientUrl } = agencyAccessUrls((state.agency || {}).slug || detectAgencySlug());
         setTimeout(() => {
             this._showUrlsModal(`📦 Acceso del cliente — ${name}`, [
                 { label: 'Código de Casillero Asignado', url: lockerCode },
